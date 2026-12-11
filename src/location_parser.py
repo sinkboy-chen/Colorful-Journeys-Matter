@@ -9,7 +9,7 @@ from pathlib import Path
 import pandas as pd
 
 
-DEFAULT_JSON_PATH = Path("1a2623a3914dab378ef1.json")
+DEFAULT_JSON_PATH = Path("data/1a2623a3914dab378ef1.json")
 DEFAULT_START_DATE = "2026-08-21"
 DEFAULT_END_DATE = "2026-12-09"
 

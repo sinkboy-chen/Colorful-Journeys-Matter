@@ -1,0 +1,131 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{url}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=black,
+  citecolor=black,
+  urlcolor=blue
+}
+
+\title{Colorful Journeys Matter: Mining Characteristic Colors from Travel Photos}
+
+\author{
+  \IEEEauthorblockN{Bo-Yu Chen}
+  \IEEEauthorblockA{Exchange Student u279680, Universitat Pompeu Fabra (UPF)\\
+  Barcelona, Spain}
+}
+
+\begin{document}
+\maketitle
+
+\section{Goals}
+This project began with a simple question: what would the daily average color of my phone photos look like across my exchange semester? From hiking the Camino Primitivo across green mountains and villages to seeing glaciers in Iceland straight out of Interstellar, I wondered whether averaging RGB values would reveal the icy whites and blues of glaciers, the greens of mountain trails—or instead be dominated by the raw meat packages I photographed in supermarkets just to translate what cut I was buying.
+
+When I computed those daily averages, however, nearly every single day collapsed into the same muted brown and grey. That surprise reshaped my goal into a data mining question: \textbf{how can I automatically and systematically extract the vivid, characteristic colors of the places I visited}—and the memories attached to them?
+
+\section{Methods}
+
+\subsection{Dataset Construction and Cleaning}
+Two personal data streams were collected over the 111-day window from August 21, 2026 through December 9, 2026:
+\begin{itemize}
+  \item \textbf{Location History:} I extracted 7,806 timestamped coordinates from my Google Maps Timeline JSON file and computed the average latitude and longitude for each day (20--408 points/day).
+  \item \textbf{Photos:} I collected 3,379 camera photos across the 111 days (1--156 photos/day; excluding videos, screenshots, and downloaded images). I resized all photos to $96 \times 96$ RGB pixels so that every photo contributes equal pixel mass regardless of camera resolution.
+\end{itemize}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{outputs/report_fig1_progression_strip.png}
+  \caption{Chronological progression of Top-1 daily extracted colors across all 111 exchange days (Aug 21 -- Dec 09, 2026; 3,379 photos). Daily Average RGB collapses into uniform grey-taupe, whereas Global Vocabulary TF-IDF ($V=64$), Temporal Window TF-IDF ($W=7$), and Spatial Distance-Weighted TF-IDF ($L=400$\,km) recover distinct trip palettes.}
+  \label{fig:progression}
+\end{figure*}
+
+\subsection{Mining the Characteristic Colors}
+The goal of this project is to extract the characteristic color of each day and place, which the final goal is quite subjective, match my personal memories of each trip. I progressed through five methods, each driven by a concrete question:
+
+\begin{enumerate}
+  \item \textbf{Daily Average RGB} \emph{(Does a simple average capture the color of each day?):} I compute the mean $(R,G,B)$ value across all resized $96 \times 96$ pixels of all photos taken on day $d$.
+
+  \item \textbf{Raw $k=3$ k-Means} \emph{(Instead of blending everything into one color, what if we separate a day into its main color groups?):} Rather than averaging sky, buildings, and shadows together, I uniformly sample up to 25,000 pixels from day $d$, convert them to perceptually uniform CIELAB $(L^*, a^*, b^*)$ space (where Euclidean distance $\Delta E$ matches human color perception), group them into $k=3$ clusters using k-Means, and pick the largest cluster by pixel share.
+
+  \item \textbf{Global Vocabulary TF-IDF ($V=64, W=0$)} \emph{(Why use TF-IDF? Can it filter out everyday background colors like asphalt, walls, and shadows?):} Treating each day as a ``document'' and colors as ``words,'' I first sample 800 pixels equally from each of the 111 days and run global k-Means in CIELAB to build a shared 64-color vocabulary $\mathcal{V} = \{\mathbf{c}_1, \dots, \mathbf{c}_{64}\}$. For each day $d$, up to 15,000 sampled pixels are softly distributed across $\mathcal{V}$ with a Gaussian kernel ($\sigma = 15\,\Delta E$) so similar shades share weight smoothly, giving each color's daily share $\text{TF}(d,v)$. Counting how many days $d'$ contain color $v$ above a 2\% share, $\text{DF}(v) = \sum_{d'=1}^{111} \mathbb{I}(\text{TF}(d',v) \ge 0.02)$, produces $\text{IDF}(v) = \log\!\left(\frac{D+1}{\text{DF}(v)+1}\right)+1$. Ranking by $\text{TF}(d,v)\cdot\text{IDF}(v)$ down-weights common ``stop-colors'' that appear almost every day and highlights colors that are both prominent today and rare across the semester.
+
+  \item \textbf{Temporal Exclusion Window ($V=64, W=7$)} \emph{(Do multi-day trips like 7 days in Iceland unfairly penalize their own colors?):} In standard TF-IDF, consecutive days on the same trip raise each other's $\text{DF}(v)$, lowering their IDF. To prevent a trip from competing with itself, I exclude days within $\pm 7$ days of day $d$ when computing $\text{DF}_W(d,v)$ and adjust the effective day count $N_W(d)$ to the remaining days outside that window.
+
+  \item \textbf{Spatial Distance-Weighted IDF ($V=64, L=400$\,km)} \emph{(Can geographic coordinates replace the time window and reveal each place's characteristic color?):} A fixed time window ignores repeat visits and home-base duration. Using only the daily average latitude and longitude, I compute the Haversine distance $d_{\text{geo}}(d,d')$ (in km) between every pair of days and weight each comparison day $d' \neq d$ by
+  \[
+    w(d,d') = 1 - \exp\!\left(-\frac{d_{\text{geo}}(d,d')^2}{2L^2}\right),
+  \]
+  testing $L \in \{50, 150, 400\}$\,km (selecting $L=400$\,km for the final comparison).
+\end{enumerate}
+
+\section{Results}
+
+To evaluate each method alongside visual inspection, Table~\ref{tab:scorecard} reports four metrics across all 111 days: \textbf{Mean $\Delta E$} (inter-day perceptual separation), \textbf{Chroma $C^*$} (color richness), \textbf{Vol.\ Bias $|\rho|$} (Spearman correlation between daily photo count and $C^*$), and \textbf{Region $F$} (between- vs.\ within-region CIELAB variance across five areas: Barcelona, Camino Primitivo, Iceland, Southern France, and Other Spain).
+
+\begin{table}[t]
+  \centering
+  \caption{Quantitative Comparison Across All 111 Exchange Days}
+  \label{tab:scorecard}
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{lcccc}
+    \toprule
+    \textbf{Method} & \textbf{Mean $\Delta E$ $\uparrow$} & \textbf{Chroma $C^*$ $\uparrow$} & \textbf{Vol.\ Bias $|\rho|$ $\downarrow$} & \textbf{Region $F$ $\uparrow$} \\
+    \midrule
+    Daily Avg RGB & 9.89 & 6.36 & 0.51 & 5.97 \\
+    Raw $k=3$ Top-1 & 27.44 & 7.95 & \textbf{0.06} & 1.69 \\
+    Vocab $V=64$ ($W=0$) & 54.18 & 28.63 & 0.21 & 3.73 \\
+    Temporal TF-IDF ($W=7$) & \textbf{54.51} & 28.25 & 0.23 & 5.42 \\
+    Spatial TF-IDF ($L=400$\,km) & 48.60 & \textbf{28.98} & 0.25 & \textbf{6.57} \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\subsection{From Grey Averages to TF-IDF Stop-Color Removal}
+As shown in Fig.~\ref{fig:progression}, \textbf{Daily Average RGB} cancels sky and ground into flat brown-grey across all five regions (mean RGB $(117,112,112)$ in Iceland to $(129,115,107)$ in Barcelona); its high $F$-ratio is merely an artifact of tiny within-region variance, and busy indoor/supermarket days drive strong volume bias ($|\rho|=0.51$, $p=1.5\times10^{-8}$). \textbf{Raw $k=3$ k-Means} eliminates volume bias, but its largest cluster still selects dark shadows, pavement, or walls ($F=1.69$). Introducing \textbf{TF-IDF ($V=64, W=0$)} suppresses 24 ubiquitous neutral ``stop-colors'' appearing on $\ge 50$ days (up to 106/111), boosting separation more than $5\times$, chroma over $4\times$, and halving volume bias so sky blues, greens, and warm stone emerge despite supermarket photos.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{outputs/report_fig2_geographic_maps.png}
+  \caption{Top-1 daily extracted colors plotted over daily average Google Timeline coordinates (Natural Earth 1:50m coastlines). Compared with (a) uniform grey Daily Average RGB, both (b) Temporal TF-IDF ($W=7$) and (c) Spatial TF-IDF ($L=400$\,km) reveal distinct regional palettes across Iceland, the Camino Primitivo, Southern France, Barcelona, and Andalusia.}
+  \label{fig:maps}
+\end{figure*}
+
+\subsection{Temporal ($W=7$) vs.\ Spatial ($L=400$\,km) Weighting}
+Adding temporal or spatial context sharpens regional palettes (Fig.~\ref{fig:progression} and Fig.~\ref{fig:maps}). \textbf{Temporal Exclusion ($W=7$)} prevents consecutive trip days from penalizing each other, achieving the highest day-to-day diversity ($\Delta E = 54.51$) and lifting $F$ by 45\% over $W=0$; in \textbf{Iceland} (7 days, 457 photos), lightness jumps from $L^*=47.44$ to $73.95$, isolating glacier white, ice blue, basalt black, and sunset red. \textbf{Spatial Weighting ($L=400$\,km)} relies purely on Haversine coordinates (shifting 38--50 days across $L\in\{50,150,400\}$\,km) and reaches the \textbf{highest regional separation ($F=6.57$)} and \textbf{highest chroma ($C^*=28.98$)}.
+
+Across destinations in Fig.~\ref{fig:maps}, both methods recover vivid local palettes: the \textbf{Camino Primitivo} (15 days) shifts to Atlantic sky blue and olive ($b^*=-19.33$, mean RGB $(114,154,184)$), \textbf{Southern France} (17 days) turns cool Mediterranean blue-slate ($b^*=-11.41$ / $-7.71$), and \textbf{Other Spain} (18 days) warms to cream and ochre. \textbf{Barcelona} (54 home-base days) illustrates the key trade-off: $W=7$ preserves daily variety across weeks, whereas $L=400$\,km contrasts Barcelona strictly against distant trips and unifies it into warm Catalan terracotta ($a^*=+16.56, b^*=+17.83$, RGB $(140,98,78)$). Overall, $W=7$ best captures day-to-day variety, while $L=400$\,km best captures each region's characteristic color.
+
+
+\section{Generative AI Statement}
+I used Antigravity with Gemini 4 Neon. It helped me formalize my ideas for experiments, write all of the code, and draft the quantitative results analysis section.
+
+What came from me is:
+\begin{enumerate}
+  \item The curiosity about what daily average colors would look like.
+  \item Discovering that the average color results did not match my expectations, and wondering whether data mining techniques could extract characteristic colors.
+  \item Applying TF-IDF and incorporating temporal and spatial information---AI did not suggest any of these, and I am proud that I applied concepts learned in this course.
+  \item Pruning out the stupid experiment directions that AI suggested.
+\end{enumerate}
+
+\section{Conclusions}
+I will be honest: AI did most of the coding and also wrote the quantitative results analysis section, which kind of overcomplicated things. Still, I want to say that this pet project brought back a little of the joy of doing projects from before AI came out. I used to love working on projects very much; I would stay up all night trying out ideas that came to mind and really enjoy it. Since AI arrived, that feeling seemed to disappear---I no longer felt the curiosity of ``Can I do it?'' or the excitement of thinking hard to hack something together, build a robot for an assignment, play games, or even learn something new. Because of that, I had not built anything just for fun in a while. That changed with this project. I was genuinely curious about what the average colors of my travel photos would look like, and whether I could successfully extract meaningful colors from them.
+
+And it worked! Although I did not mention it in the results section, I saw the colors of the highway from the days I hitchhiked, and the colors of a nightclub from my first time experiencing one in Europe. I was also amazed that the color of the Camino de Santiago was not the green of the mountains, but the blue of the sky---until I realized the trail was high in altitude and we walked right up by the sky for a few days, so it actually made complete sense.
+
+I know AI does many things far better than I can, of course. Yet I felt there is still something AI cannot do: asking ``I wonder if it can do this?'' or thinking to try TF-IDF with temporal and spatial information. AI only focused on the colors themselves---RGB, HSV, and different color techniques---whereas as the person living it, I knew what other context I had and that I could pull my geolocation from Google Maps. This project was really fun, and I am a bit embarrassed to have relied on AI for the results section when there are so many other interesting things I would have liked to mention---but never mind, because I am hurrying to catch a train to travel to Pa\'is Vasco this afternoon, so I will leave it here. Above all, the thing I am most proud of is the title I came up with: ``Colorful Journeys Matter.''
+
+
+
+
+
+
+\section{Repository}
+
+
+\end{document}

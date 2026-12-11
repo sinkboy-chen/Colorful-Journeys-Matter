@@ -7,7 +7,7 @@ Analyze daily average coordinates from Google Timeline against daily average pho
 ```text
 lab/
 ├── 1a2623a3914dab378ef1.json             # Google Timeline export (gitignored)
-├── camera/                               # Raw phone photos, e.g. YYYYMMDD_HHMMSS.jpg (gitignored)
+├── photos/                               # Raw phone photos, e.g. YYYYMMDD_HHMMSS.jpg (gitignored)
 ├── data/
 │   └── ne_50m_admin_0_countries.geojson  # Pre-downloaded Natural Earth 1:50m map (gitignored)
 ├── outputs/                              # Generated CSV and PNG plots (gitignored)

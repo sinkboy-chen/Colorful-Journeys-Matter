@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
 
 import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
@@ -13,7 +18,7 @@ from matplotlib.collections import PatchCollection
 from matplotlib.patches import Polygon as MplPolygon
 from shapely.geometry import box
 
-from location_parser import (
+from src.location_parser import (
     DEFAULT_END_DATE,
     DEFAULT_JSON_PATH,
     DEFAULT_START_DATE,
